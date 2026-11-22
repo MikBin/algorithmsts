@@ -17,6 +17,10 @@ All pairwise vector functions call `validateVectors(A, B)` unless noted:
 - Most require non-empty vectors; Jaccard and some correlation helpers allow empty (return `1`)
 - Throws `TypeError` / `RangeError` on invalid input
 
+### Analysis coverage
+
+The benchmark/dashboard suite benchmarks all **88 pairwise metrics** exported from this module. Non-pairwise utilities — `distanceToMeasure`, `distanceToSimilarity`, `dotProduct`, `estimateInverseCovariance`, and `estimateInverseCovarianceDetailed` — are excluded and documented separately. Raw divergences can return `Infinity` on zero-containing vectors; the analysis records those as `N/A (Infinite)` rather than dropping the metric.
+
 ### Distance → similarity conversion
 
 Many similarities wrap a distance via `distanceToSimilarity(d)`:
@@ -166,6 +170,36 @@ sim = 1 / (1 + d)
 ### Euclidean / Manhattan similarity
 
 Wrap respective distance with `distanceToSimilarity`.
+
+---
+
+## Mahalanobis distance (`similarity/mahalanobis.ts`)
+
+Mahalanobis distance under a caller-supplied inverse covariance (precision)
+matrix `P = Σ⁻¹`:
+
+```
+D_M(A, B) = sqrt( (A − B)ᵀ P (A − B) )
+```
+
+`P` whitens the feature space (equivalent to PCA-whitening followed by
+Euclidean distance), so correlated dimensions are not counted as independent
+evidence. The precision matrix must be built from the same dimension ordering
+as `A` and `B`.
+
+| Export | Description |
+|--------|-------------|
+| `mahalanobisDistance(A, B, P)` | Distance in `[0, ∞)`; `P = null` or a materially non-PSD `P` yields `NaN`. O(K²) time, O(1) extra space. |
+| `estimateInverseCovariance(samples, options?)` | Unbiased (N−1) sample covariance, inverted. Returns `null` when Σ is singular and `ridgeLambda = 0`. O(N·K² + K³) time, O(K²) space. |
+| `estimateInverseCovarianceDetailed(samples, options?)` | Same estimation with `{ covariance, inverseCovariance, singular, regularized, ridgeLambda }` diagnostics. |
+
+Options: `MahalanobisOptions { ridgeLambda? }` (default `1e-6`, finite ≥ 0).
+
+On exact-inversion failure, the estimator retries once with a Tikhonov ridge
+`λ̄ = ridgeLambda · mean(diag(Σ))` and sets `regularized: true`. With
+`ridgeLambda = 0`, singular cohorts return `null` / `NaN` instead of a
+fabricated matrix. Malformed vectors or non-square precision matrices throw
+`TypeError` / `RangeError`.
 
 ---
 
@@ -584,6 +618,7 @@ where `pᵢ` are the k nearest neighbors of `x` in `dataset` (KD-tree).
 | Fast baseline, embeddings | `normalizedCosineSimilarity` |
 | Scale-invariant trend | `pearsonCorrelationSimilarity` |
 | Outlier-heavy data | `canberraSimilarity`, `computeVectorSimilarityRobust`, `vectorSimilarityCorrelation`, `madPenalizedRelativeAgreementSimilarity`, `maxRelativeAgreementMedianMadPowerSimilarity` |
+| Correlated features / whitened space | `mahalanobisDistance` (with `estimateInverseCovariance`) |
 | Probability / histogram data | `hellingerSimilarity`, `kullbackLeiblerSimilarity` |
 | Binary presence/absence | `jaccardSimilarityBinary` |
 | Sparse overlap | `intersectionSimilarity`, custom robust metrics |
@@ -604,6 +639,9 @@ Every public function export and its primary section:
 | `normalizedCosineSimilarity` | §1 Normalized cosine similarity |
 | `euclideanDistance` | §1 Euclidean distance |
 | `squaredEuclideanDistance` | §1 Squared Euclidean distance |
+| `mahalanobisDistance` | Mahalanobis distance |
+| `estimateInverseCovariance` | Mahalanobis distance |
+| `estimateInverseCovarianceDetailed` | Mahalanobis distance |
 | `manhattanDistance` | §1 Manhattan distance |
 | `pearsonCorrelation` | §1 Pearson correlation |
 | `pearsonCorrelationSimilarity` | §1 Pearson correlation similarity |

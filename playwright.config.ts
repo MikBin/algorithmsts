@@ -66,7 +66,7 @@ export default defineConfig({
 
   /* Run your local dev server before starting the tests */
   webServer: {
-    command: "npx vite preview dist/visualization/ --outDir . --port 8080 --strictPort",
+    command: "npx vite preview --port 8080 --strictPort",
     port: 8080,
     reuseExistingServer: true,
     timeout: 120 * 1000,

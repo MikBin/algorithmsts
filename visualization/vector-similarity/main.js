@@ -5,6 +5,10 @@ import { createApp, ref, computed, onMounted, watch, h } from 'vue';
 import { analysisResults } from './similarity-data.js';
 import { MethodologySection } from './methodology-section.js';
 import * as VectorSimilarity from '../../src/vector-similarity/index.ts';
+import {
+  NON_PAIRWISE_FUNCTIONS,
+  classifyMetric,
+} from '../../src/vector-similarity/metric-metadata.ts';
 
 const _style = getComputedStyle(document.documentElement);
 const COLOR_SORTED = _style.getPropertyValue('--color-sorted').trim();
@@ -27,8 +31,34 @@ const COLOR_TEXT_DARK = _style.getPropertyValue('--color-text-dark').trim();
 const formatNumber = (num) => {
   if (num === null || num === undefined) return 'N/A';
   if (typeof num === 'string') return num;
+  if (!Number.isFinite(num)) return 'N/A';
   if (Math.abs(num) < 0.0001 && num !== 0) return num.toExponential(2);
   return num.toFixed(4);
+};
+
+const metricMetadata = analysisResults.metricMetadata || {};
+const getMetricMetadata = (name) => metricMetadata[name] || classifyMetric(name);
+const kindLabel = (name) => {
+  const meta = getMetricMetadata(name);
+  return `${meta.kind} (${meta.higherIsBetter ? '↑ better' : '↓ better'})`;
+};
+
+const clamp01 = (value) => Math.min(1, Math.max(0, value));
+
+/**
+ * Maps a raw metric result onto a comparable [0, 1] closeness scale.
+ * Similarities use their score; correlations map [-1, 1]; distances and
+ * divergences use 1 / (1 + d). Non-finite results become 0.
+ */
+const closeness = (name, value) => {
+  const meta = getMetricMetadata(name);
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  if (meta.higherIsBetter) {
+    return meta.kind === 'correlation' || meta.kind === 'dependence'
+      ? clamp01((value + 1) / 2)
+      : clamp01(value);
+  }
+  return 1 / (1 + Math.max(0, value));
 };
 
 // --- Components ---
@@ -198,9 +228,10 @@ const SimilarityCalculator = {
   setup() {
     const vectorA = ref("1, 2, 3, 4, 5");
     const vectorB = ref("5, 4, 3, 2, 1");
+    const precisionMatrix = ref("");
     const error = ref(null);
     const results = ref([]);
-    const headers = ['Function', 'Result'];
+    const headers = ['Function', 'Result', 'Kind / Direction'];
 
     const parseVector = (input) => {
       const cleaned = input.trim();
@@ -211,6 +242,44 @@ const SimilarityCalculator = {
         throw new Error("Invalid number in vector input");
       }
       return nums;
+    };
+
+    const identityMatrix = (dimension) =>
+      Array.from({ length: dimension }, (_, i) =>
+        Array.from({ length: dimension }, (_, j) => (i === j ? 1 : 0))
+      );
+
+    const parsePrecisionMatrix = (input, dimension) => {
+      const cleaned = input.trim();
+      if (!cleaned) return identityMatrix(dimension);
+
+      let parsed;
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch {
+        throw new Error("Precision matrix must be valid JSON.");
+      }
+      if (
+        !Array.isArray(parsed) ||
+        parsed.length !== dimension ||
+        parsed.some(
+          (row) => !Array.isArray(row) || row.length !== dimension
+        )
+      ) {
+        throw new Error(
+          `Precision matrix must be a ${dimension} × ${dimension} array of numbers.`
+        );
+      }
+      for (let i = 0; i < dimension; i++) {
+        for (let j = 0; j < dimension; j++) {
+          if (!Number.isFinite(parsed[i][j])) {
+            throw new Error(
+              `Precision matrix entry [${i}][${j}] must be a finite number.`
+            );
+          }
+        }
+      }
+      return parsed;
     };
 
     const calculate = () => {
@@ -231,53 +300,56 @@ const SimilarityCalculator = {
           return;
         }
 
-        const similarityLib = VectorSimilarity;
-
+        const precision = parsePrecisionMatrix(precisionMatrix.value, vecA.length);
         const computedResults = [];
+        const unitRanges = new Array(vecA.length).fill(1);
 
-        for (const [name, func] of Object.entries(similarityLib)) {
-          if (typeof func === 'function' && func.length === 2) {
-            try {
-               const res = func(vecA, vecB);
+        for (const [name, func] of Object.entries(VectorSimilarity)) {
+          if (typeof func !== 'function' || NON_PAIRWISE_FUNCTIONS.includes(name)) {
+            continue;
+          }
 
-               // Determine color/style based on metric type
-               let style = {};
-               // Heuristic: if name contains "Similarity" or "Correlation", higher is usually better (Green).
-               // If name contains "Distance" or "Divergence", lower is usually better (Green).
-               // Ranges:
-               // Similarity: [0, 1] typically.
-               // Correlation: [-1, 1].
+          let args;
+          if (name === 'mahalanobisDistance') {
+            args = [vecA, vecB, precision];
+          } else if (name === 'gowerDistance' || name === 'gowerSimilarity') {
+            args = [vecA, vecB, unitRanges];
+          } else if (func.length >= 2) {
+            args = [vecA, vecB];
+          } else {
+            continue;
+          }
 
-               const lowerName = name.toLowerCase();
-               const isDistance = lowerName.includes('distance') || lowerName.includes('divergence');
-               const isSimilarity = lowerName.includes('similarity') || lowerName.includes('correlation') || lowerName.includes('coefficient');
+          const meta = getMetricMetadata(name);
+          try {
+            const res = func(...args);
+            let style = {};
 
-               if (typeof res === 'number' && isFinite(res)) {
-                   let color = null;
-                   if (isSimilarity) {
-                       // Map [-1, 1] to color? Or [0, 1]?
-                       // Simple thresholding
-                       if (res >= 0.8) color = COLOR_VISITED_BG; // Greenish
-                       else if (res >= 0.5) color = COLOR_BACKGROUND_HOVER; // Yellowish
-                       else color = COLOR_DANGER; // Reddish
-                   } else if (isDistance) {
-                       // Distance: 0 is best.
-                       // Hard to set upper bound for "bad" without context, but let's assume < 0.5 is "good" for normalized distances,
-                       // but some distances are unbounded.
-                       // Let's just color 0 (identity) distinctly.
-                       if (Math.abs(res) < 0.0001) color = COLOR_VISITED_BG; // Perfect match
-                   }
-
-                   if (color) {
-                       style = { backgroundColor: color };
-                   }
-               }
-
-               // Pass object to SortableTable
-               computedResults.push([name, { value: res, style }]);
-            } catch (e) {
-               computedResults.push([name, `Error: ${e.message}`]);
+            if (Number.isFinite(res)) {
+              let color = null;
+              if (meta.higherIsBetter) {
+                color = res >= 0.8
+                  ? COLOR_VISITED_BG
+                  : res >= 0.5
+                    ? COLOR_BACKGROUND_HOVER
+                    : COLOR_DANGER;
+              } else {
+                color = res <= 0.1
+                  ? COLOR_VISITED_BG
+                  : res <= 0.5
+                    ? COLOR_BACKGROUND_HOVER
+                    : COLOR_DANGER;
+              }
+              style = { backgroundColor: color };
             }
+
+            computedResults.push([
+              name,
+              { value: res, style },
+              kindLabel(name),
+            ]);
+          } catch (e) {
+            computedResults.push([name, `Error: ${e.message}`, kindLabel(name)]);
           }
         }
 
@@ -295,6 +367,7 @@ const SimilarityCalculator = {
     return {
       vectorA,
       vectorB,
+      precisionMatrix,
       error,
       results,
       headers,
@@ -313,6 +386,11 @@ const SimilarityCalculator = {
           <label>Vector B (comma separated):</label>
           <textarea v-model="vectorB" placeholder="e.g. 0.5, 1.5, 2.5"></textarea>
         </div>
+      </div>
+
+      <div class="input-wrapper" style="margin-top: 10px;">
+        <label>Precision matrix for Mahalanobis (optional JSON, K×K):</label>
+        <textarea v-model="precisionMatrix" placeholder="Leave empty for identity (Mahalanobis then equals Euclidean)"></textarea>
       </div>
 
       <button @click="calculate" class="calc-btn" aria-label="Calculate Similarities">Calculate Similarities</button>
@@ -345,8 +423,8 @@ const App = {
     // --- Data Prep helpers ---
 
     const prepareTableData = (similarities) => {
-       // Convert object { func: score } to array of arrays [[func, score]]
-       return Object.entries(similarities).map(([k, v]) => [k, v]);
+       // Convert object { func: score } to array of arrays [[func, score, kind]]
+       return Object.entries(similarities).map(([k, v]) => [k, v, kindLabel(k)]);
     };
 
     // --- Outliers ---
@@ -391,19 +469,127 @@ const App = {
         const funcs = Object.keys(comparisons).sort();
         const pairs = Object.keys(comparisons[funcs[0]]).sort();
 
-        const headers = ['Function', ...pairs];
+        const headers = ['Function', ...pairs, 'Kind / Direction'];
         const rows = funcs.map(funcName => {
             const row = [funcName];
             pairs.forEach(pair => {
                 row.push(comparisons[funcName][pair]);
             });
+            row.push(kindLabel(funcName));
             return row;
         });
 
         return { headers, rows };
     });
 
+    // --- Precision & Robustness Ranking ---
+
+    const precisionRobustnessHeaders = [
+        'Metric',
+        'Kind',
+        'Speed (ms) ↓',
+        'Precision ↑',
+        'Identity error ↓',
+        'Discrimination ↑',
+        'Outlier ↑',
+        'Noise ↑',
+        'Sparse ↑',
+        'High range ↑',
+        'Overall robust ↑',
+        'Scale ↑',
+    ];
+
+    const precisionRobustnessRows = computed(() => {
+        const demo = analysisResults.comparisonDemo.comparisons;
+        const outliers = analysisResults.outliersResiliencyTest;
+        const stress = Object.fromEntries(
+            analysisResults.stressTests.map(test => [test.testCase, test.similarities])
+        );
+        const noiseLevels = Object.values(
+            analysisResults.noiseResilienceLevelsTest.noiseLevels
+        );
+
+        return analysisResults.benchmark.map(({ name, avgTime }) => {
+            const meta = getMetricMetadata(name);
+            const ideal = meta.higherIsBetter ? 1 : 0;
+            const identity = demo[name].A_vs_E;
+            const identityError =
+                typeof identity === 'number' && Number.isFinite(identity)
+                    ? Math.abs(identity - ideal)
+                    : 'N/A';
+            const identityPrecision =
+                typeof identityError === 'number'
+                    ? clamp01(1 - Math.min(1, identityError))
+                    : 0;
+
+            const discrimination =
+                closeness(name, demo[name].A_vs_B) -
+                closeness(name, demo[name].A_vs_D);
+            const precision =
+                0.5 * identityPrecision + 0.5 * clamp01(discrimination);
+
+            const outlier =
+                outliers.reduce(
+                    (sum, test) => sum + closeness(name, test.similarities[name]),
+                    0
+                ) / outliers.length;
+            const noise =
+                noiseLevels.reduce(
+                    (sum, level) => sum + closeness(name, level[name]),
+                    0
+                ) / noiseLevels.length;
+            const sparse = closeness(name, stress['Sparse Vectors'][name]);
+            const highRange = closeness(name, stress['High Dynamic Range'][name]);
+            const scale = closeness(name, stress['Scale Invariance'][name]);
+            const overall = (outlier + noise + sparse + highRange) / 4;
+
+            return [
+                name,
+                meta.kind,
+                avgTime,
+                precision,
+                identityError,
+                discrimination,
+                outlier,
+                noise,
+                sparse,
+                highRange,
+                overall,
+                scale,
+            ];
+        });
+    });
+
+    // --- Nonlinear Metric Ranking ---
+
+    const nonlinearRankingRows = computed(() => {
+        if (!analysisResults.nonLinearAnalysis) return [];
+        const stats = new Map();
+        analysisResults.nonLinearAnalysis.detailedResults.forEach(item => {
+            Object.entries(item.metrics).forEach(([name, data]) => {
+                const entry = stats.get(name) || { scores: [], times: [] };
+                if (typeof data.score === 'number') entry.scores.push(data.score);
+                if (typeof data.timeMs === 'number') entry.times.push(data.timeMs);
+                stats.set(name, entry);
+            });
+        });
+
+        return Array.from(stats.entries())
+            .map(([name, entry]) => {
+                const average =
+                    entry.scores.reduce((a, b) => a + b, 0) / entry.scores.length;
+                const variance =
+                    entry.scores.reduce((a, b) => a + (b - average) ** 2, 0) /
+                    entry.scores.length;
+                const averageTime =
+                    entry.times.reduce((a, b) => a + b, 0) / entry.times.length;
+                return [name, average, Math.sqrt(variance), averageTime];
+            })
+            .sort((a, b) => b[1] - a[1]);
+    });
+
     // --- Charts Data ---
+
 
     const vectorChartData = computed(() => {
         const vectors = analysisResults.comparisonDemo.vectors;
@@ -558,21 +744,19 @@ const App = {
         console.log('Filters applied:', debugInfo.value);
     };
 
+    const nonlinearMetricNames = computed(() => {
+        if (!analysisResults.nonLinearAnalysis) return [];
+        const names = new Set();
+        analysisResults.nonLinearAnalysis.detailedResults.forEach(item => {
+            Object.keys(item.metrics).forEach(name => names.add(name));
+        });
+        return Array.from(names).sort();
+    });
+
     const nonlinearScoresData = computed(() => {
         const data = filteredNonlinearData.value;
         const labels = data.map(item => item.label);
-        const similarityFunctions = [
-            'normalizedCosineSimilarity', 'pearsonCorrelationSimilarity', 'euclideanSimilarity',
-            'polynomialKernelSimilarity', 'rbfKernelSimilarity',
-            'vectorSimilarityMeanStdPowerArithmeticMean',
-            'vectorSimilarityMeanStdPowerArithmeticMeanNoStd',
-            'vectorSimilarityCorrelation',
-            'vectorSimilarityCorrelationNoStd',
-            'madPenalizedRelativeAgreementSimilarity',
-            'maxRelativeAgreementMedianMadPowerSimilarity',
-            'maxRelativeAgreementMedianMadPowerSimilarityNoMad',
-            'vectorSimilarityItakuraSaito'
-        ];
+        const similarityFunctions = nonlinearMetricNames.value;
         const colors = [COLOR_DEFAULT, COLOR_COMPARING, COLOR_SORTED, COLOR_HIGHLIGHT, COLOR_VISITED, COLOR_SUCCESS, COLOR_TEXT_MUTED, COLOR_VISITED, COLOR_ACTIVE, COLOR_TEXT_DARK];
 
         const datasets = similarityFunctions.map((funcName, index) => ({
@@ -608,18 +792,7 @@ const App = {
         });
 
         const functionTypes = Object.keys(performanceData);
-        const similarityFunctions = [
-            'normalizedCosineSimilarity', 'pearsonCorrelationSimilarity', 'euclideanSimilarity',
-            'polynomialKernelSimilarity', 'rbfKernelSimilarity',
-            'vectorSimilarityMeanStdPowerArithmeticMean',
-            'vectorSimilarityMeanStdPowerArithmeticMeanNoStd',
-            'vectorSimilarityCorrelation',
-            'vectorSimilarityCorrelationNoStd',
-            'madPenalizedRelativeAgreementSimilarity',
-            'maxRelativeAgreementMedianMadPowerSimilarity',
-            'maxRelativeAgreementMedianMadPowerSimilarityNoMad',
-            'vectorSimilarityItakuraSaito'
-        ];
+        const similarityFunctions = nonlinearMetricNames.value;
         const colors = [COLOR_DEFAULT, COLOR_COMPARING, COLOR_SORTED, COLOR_HIGHLIGHT, COLOR_VISITED, COLOR_SUCCESS, COLOR_TEXT_MUTED, COLOR_VISITED, COLOR_ACTIVE, COLOR_TEXT_DARK];
 
         const datasets = similarityFunctions.map((funcName, index) => ({
@@ -657,6 +830,9 @@ const App = {
         comparisonTests,
         demoMatrixHeaders: demoMatrixData.value.headers,
         demoMatrixRows: demoMatrixData.value.rows,
+        precisionRobustnessHeaders,
+        precisionRobustnessRows,
+        nonlinearRankingRows,
         nonlinearScoresData,
         nonlinearScoresOptions,
         nonlinearPerformanceData,

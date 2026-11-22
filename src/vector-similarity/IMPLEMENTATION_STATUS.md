@@ -12,7 +12,7 @@ For proposed export renames and deprecation plan, see [NAMING_PROPOSAL.md](./NAM
 |--------|---------|
 | **Implemented** | Function body exists and is exported |
 | **Tested** | Covered in `test/vector-similarity/` |
-| **Analysis** | Included in `vector-similarity-analysis.ts` benchmark/compare suite (46 similarity fns) |
+| **Analysis** | Included in `vector-similarity-analysis.ts` benchmark/compare suite (88 pairwise metrics; utilities/estimators excluded) |
 | **Doc** | Formula documented in `SIMILARITY_FUNCTIONS.md` |
 
 ---
@@ -21,31 +21,31 @@ For proposed export renames and deprecation plan, see [NAMING_PROPOSAL.md](./NAM
 
 | Export | Type | Tested | Analysis | Doc |
 |--------|------|--------|----------|-----|
-| `cosineSimilarity` | similarity | yes | — | yes |
+| `cosineSimilarity` | similarity | yes | yes | yes |
 | `normalizedCosineSimilarity` | similarity | yes | yes | yes |
-| `euclideanDistance` | distance | yes | — | yes |
-| `squaredEuclideanDistance` | distance | yes | — | yes |
-| `manhattanDistance` | distance | yes | — | yes |
-| `pearsonCorrelation` | correlation | yes | — | yes |
+| `euclideanDistance` | distance | yes | yes | yes |
+| `squaredEuclideanDistance` | distance | yes | yes | yes |
+| `manhattanDistance` | distance | yes | yes | yes |
+| `pearsonCorrelation` | correlation | yes | yes | yes |
 | `pearsonCorrelationSimilarity` | similarity | yes | yes | yes |
 | `dotProduct` | utility | yes | — | yes |
 | `distanceToSimilarity` | utility | yes | — | yes |
 | `euclideanSimilarity` | similarity | yes | yes | yes |
 | `manhattanSimilarity` | similarity | yes | yes | yes |
-| `angularDistance` | distance | yes | — | yes |
-| `angularSimilarity` | similarity | yes | — | yes |
-| `diceCoefficient` | similarity | yes | — | yes |
-| `diceDistance` | distance | yes | — | yes |
-| `chebyshevDistance` | distance | yes | — | yes |
+| `angularDistance` | distance | yes | yes | yes |
+| `angularSimilarity` | similarity | yes | yes | yes |
+| `diceCoefficient` | similarity | yes | yes | yes |
+| `diceDistance` | distance | yes | yes | yes |
+| `chebyshevDistance` | distance | yes | yes | yes |
 | `chebyshevSimilarity` | similarity | yes | yes | yes |
-| `gowerDistance` | distance | yes | — | yes |
+| `gowerDistance` | distance | yes | yes | yes |
 | `gowerSimilarity` | similarity | yes | yes | yes |
-| `soergelDistance` | distance | yes | — | yes |
+| `soergelDistance` | distance | yes | yes | yes |
 | `soergelSimilarity` | similarity | yes | yes | yes |
-| `kulczynskiDistance` | distance | yes | — | yes |
+| `kulczynskiDistance` | distance | yes | yes | yes |
 | `kulczynskiSimilarity` | similarity | yes | yes | yes |
-| `canberraDistance` | distance | yes | — | yes |
-| `lorentzianDistance` | distance | yes | — | yes |
+| `canberraDistance` | distance | yes | yes | yes |
+| `lorentzianDistance` | distance | yes | yes | yes |
 | `lorentzianSimilarity` | similarity | yes | yes | yes |
 
 ---
@@ -66,11 +66,11 @@ For proposed export renames and deprecation plan, see [NAMING_PROPOSAL.md](./NAM
 |--------|------|--------|----------|-----|
 | `weightedMinkowskiSimilarity` | similarity | yes | yes | yes |
 | `canberraSimilarity` | similarity | yes | yes | yes |
-| `brayCurtisSimilarity` | similarity | yes | — | yes |
-| `harmonicMeanSimilarity` | similarity | yes | — | yes |
-| `kendallCorrelationSimilarity` | similarity | yes | — | yes |
-| `geometricMeanSimilarity` | similarity | yes | — | yes |
-| `ratioBasedSimilarity` | similarity | yes | — | yes |
+| `brayCurtisSimilarity` | similarity | yes | yes | yes |
+| `harmonicMeanSimilarity` | similarity | yes | yes | yes |
+| `kendallCorrelationSimilarity` | similarity | yes | yes | yes |
+| `geometricMeanSimilarity` | similarity | yes | yes | yes |
+| `ratioBasedSimilarity` | similarity | yes | yes | yes |
 
 Types: `MinkowskiOptions`, `MeanSimilarityOptions`
 
@@ -82,13 +82,13 @@ Types: `MinkowskiOptions`, `MeanSimilarityOptions`
 |--------|------|--------|----------|-----|
 | `intersectionSimilarity` | similarity | yes | yes | yes |
 | `intersectionSimilarityNormalized` | similarity (alias) | yes | yes | yes |
-| `intersectionDistance` | distance | yes | — | yes |
-| `waveHedgesDistance` | distance | yes | — | yes |
+| `intersectionDistance` | distance | yes | yes | yes |
+| `waveHedgesDistance` | distance | yes | yes | yes |
 | `waveHedgesSimilarity` | similarity | yes | yes | yes |
-| `sorensenDistance` | distance | yes | — | yes |
+| `sorensenDistance` | distance | yes | yes | yes |
 | `sorensenSimilarity` | similarity | yes | yes | yes |
 | `motykaSimilarity` | similarity | yes | yes | yes |
-| `motykaDistance` | distance | yes | — | yes |
+| `motykaDistance` | distance | yes | yes | yes |
 
 ---
 
@@ -96,16 +96,16 @@ Types: `MinkowskiOptions`, `MeanSimilarityOptions`
 
 | Export | Type | Tested | Analysis | Doc |
 |--------|------|--------|----------|-----|
-| `kullbackLeiblerDivergence` | divergence | yes | — | yes |
-| `crossEntropy` | divergence | yes | — | yes |
-| `jeffreysDivergence` | divergence | yes | — | yes |
-| `kDivergence` | divergence | yes | — | yes |
-| `topsoeDivergence` | divergence | yes | — | yes |
+| `kullbackLeiblerDivergence` | divergence | yes | yes | yes |
+| `crossEntropy` | divergence | yes | yes | yes |
+| `jeffreysDivergence` | divergence | yes | yes | yes |
+| `kDivergence` | divergence | yes | yes | yes |
+| `topsoeDivergence` | divergence | yes | yes | yes |
 | `kullbackLeiblerSimilarity` | similarity | yes | yes | yes |
 | `jeffreysSimilarity` | similarity | yes | yes | yes |
 | `kSimilarity` | similarity | yes | yes | yes |
 | `topsoeSimilarity` | similarity | yes | yes | yes |
-| `crossEntropySimilarity` | similarity | yes | — | yes |
+| `crossEntropySimilarity` | similarity | yes | yes | yes |
 
 ---
 
@@ -113,10 +113,10 @@ Types: `MinkowskiOptions`, `MeanSimilarityOptions`
 
 | Export | Type | Tested | Analysis | Doc |
 |--------|------|--------|----------|-----|
-| `pearsonChiSquareDistance` | distance | yes | — | yes |
-| `neymanChiSquareDistance` | distance | yes | — | yes |
-| `additiveSymmetricChiSquareDistance` | distance | yes | — | yes |
-| `squaredChiSquareDistance` | distance | yes | — | yes |
+| `pearsonChiSquareDistance` | distance | yes | yes | yes |
+| `neymanChiSquareDistance` | distance | yes | yes | yes |
+| `additiveSymmetricChiSquareDistance` | distance | yes | yes | yes |
+| `squaredChiSquareDistance` | distance | yes | yes | yes |
 
 ---
 
@@ -136,10 +136,10 @@ Types: `MinkowskiOptions`, `MeanSimilarityOptions`
 | Export | Type | Tested | Analysis | Doc |
 |--------|------|--------|----------|-----|
 | `fidelitySimilarity` | similarity | yes | yes | yes |
-| `hellingerDistance` | distance | yes | — | yes |
+| `hellingerDistance` | distance | yes | yes | yes |
 | `hellingerSimilarity` | similarity | yes | yes | yes |
-| `matusitaDistance` | distance | yes | — | yes |
-| `squaredChordDistance` | distance | yes | — | yes |
+| `matusitaDistance` | distance | yes | yes | yes |
+| `squaredChordDistance` | distance | yes | yes | yes |
 
 ---
 
@@ -174,8 +174,8 @@ Types: `MinkowskiOptions`, `MeanSimilarityOptions`
 
 | Export | File | Type | Tested | Analysis | Doc |
 |--------|------|------|--------|----------|-----|
-| `correlationDistance` | `correlationDistance.ts` | distance | yes | — | yes |
-| `distanceCorrelation` | `distanceCorrelation.ts` | dependence | yes | — | yes |
+| `correlationDistance` | `correlationDistance.ts` | distance | yes | yes | yes |
+| `distanceCorrelation` | `distanceCorrelation.ts` | dependence | yes | yes | yes |
 
 ---
 
@@ -209,12 +209,26 @@ Option types: `VectorSimilarityPenalizedOptions`, `VectorSimilarityMetricLikeOpt
 
 ---
 
+## Mahalanobis (`similarity/mahalanobis.ts`)
+
+| Export | Type | Tested | Analysis | Doc |
+|--------|------|--------|----------|-----|
+| `mahalanobisDistance` | distance | yes | yes | yes |
+| `estimateInverseCovariance` | covariance estimator | yes | — | yes |
+| `estimateInverseCovarianceDetailed` | covariance estimator | yes | — | yes |
+
+Types: `MahalanobisOptions`, `InverseCovarianceResult`
+
+Non-pairwise utilities excluded from the analysis suite: `distanceToMeasure`, `distanceToSimilarity`, `dotProduct`, `estimateInverseCovariance`, `estimateInverseCovarianceDetailed`.
+
+---
+
 ## Not implemented (listed in literature only)
 
 The following appear in survey literature (e.g. arXiv:2408.07706) but are **not** exported from this module:
 
 - String measures: Hamming, Levenshtein, Jaro, n-grams, LCS
-- Mahalanobis, Clark, SED (structural Euclidean)
+- Clark, SED (structural Euclidean)
 - Spearman rank distance (Kendall Tau **is** implemented)
 - Raw inner-product similarity as a standalone export
 
@@ -236,5 +250,6 @@ The following appear in survey literature (e.g. arXiv:2408.07706) but are **not*
 | Correlation | 2 |
 | Custom robust | 9 |
 | Distance-to-measure | 1 |
-| **Total function exports** | **~89** |
-| **Analysis suite (pairwise similarity)** | **46** |
+| Mahalanobis | 3 |
+| **Total function exports** | **93** |
+| **Analysis suite (pairwise metrics)** | **88** |

@@ -7,7 +7,7 @@ export const methodologySections = [
     id: 'calculator',
     title: 'Interactive Similarity Calculator',
     procedure:
-      'You supply two comma-separated numeric vectors of equal length. On each calculation, every exported two-argument function from the vector-similarity library is invoked on the pair. Results are rounded to four decimal places; functions that throw (e.g. length mismatch handled client-side, non-finite values, domain violations) surface as error messages in the table.',
+      'You supply two comma-separated numeric vectors of equal length. On each calculation, every pairwise metric from the vector-similarity library is invoked on the pair; non-pairwise utilities (distance-to-measure, distance-to-similarity, dot product, and the inverse-covariance estimators) are excluded. Mahalanobis uses an optional user-supplied K×K precision matrix (identity when omitted), and Gower uses unit ranges. Results are rounded to four decimal places; functions that throw surface as error messages in the table.',
     rationale:
       'Provides ad-hoc exploration beyond the fixed test vectors baked into the offline analysis. It uses the same live TypeScript implementations that ship in the library, so scores here match what application code would compute.',
     interpretation:
@@ -27,17 +27,27 @@ export const methodologySections = [
     id: 'benchmark',
     title: 'Performance Benchmark',
     procedure:
-      'Two random vectors of length 1,000 are generated once (uniform in [0, 1)). Each similarity function is timed over 10 consecutive calls using high-resolution process timers; the reported value is the average elapsed time in milliseconds per call. Functions that throw during benchmarking are omitted.',
+      'Two deterministic seeded pseudo-random vectors of length 1,000 are generated once (uniform in [0, 1)). Each similarity function gets one warm-up call, then is timed over 20 consecutive calls using high-resolution process timers; the reported value is the average elapsed time in milliseconds per call. Functions that throw during benchmarking are omitted. `mahalanobisDistance` uses a dimension-matched banded precision matrix built once outside the timed loop.',
     rationale:
       'Computational cost matters when comparing millions of pairs. This micro-benchmark isolates pure function overhead on dense, moderate-length vectors—representative of batch analytics workloads without I/O or allocation noise from repeated vector generation inside the timed loop.',
     interpretation:
       'Bars are sorted fastest-to-slowest. Entropy-, chi-square-, and custom robust metrics tend to be slower; simple Lp norms and intersections are faster. Use this to shortlist candidates before evaluating accuracy on your domain data.'
   },
   {
+    id: 'precision-robustness',
+    title: 'Precision & Robustness Ranking',
+    procedure:
+      'Every metric is mapped onto a comparable [0, 1] closeness scale: similarities use their clamped score, correlations map [-1, 1] to [0, 1], and distances/divergences use 1 / (1 + d); non-finite results score 0. Precision is 50% identity exactness (deviation from the ideal 1 for higher-is-better metrics or 0 for distances) and 50% discrimination (A-vs-B closeness minus A-vs-D closeness). Overall robustness averages the two outlier cases, five noise levels, sparse vectors, and high-dynamic-range vectors. Scale invariance is reported separately because distances are not expected to be scale-invariant.',
+    rationale:
+      'The suite has no labeled ground truth, so accuracy cannot be reported as classification precision/recall. Identity exactness, related-vs-reversed discrimination, and perturbation resilience are observable proxies that expose metrics which saturate, collapse under outliers, or fail to distinguish a reversed vector from a near-duplicate. Normalizing each family to closeness makes the ranking viewable in one table, while the separate scale column prevents penalizing distances for a property they do not claim.',
+    interpretation:
+      'Higher is better for Precision, Discrimination, Outlier, Noise, Sparse, High range, Overall robust, and Scale; lower is better for Speed and Identity error. Correlation and angular metrics usually lead robustness; Lp distances are sensitive to scale and high dynamic range; binary Jaccard can look artificially robust when it collapses values to presence/absence. Compare metrics within the same Kind when the absolute scales differ.'
+  },
+  {
     id: 'outlier-resiliency',
     title: 'Outlier Resiliency',
     procedure:
-      'Two fixed scenarios, each evaluated across all 46 similarity functions:\n' +
+      'Two fixed scenarios, each evaluated across all 88 pairwise metrics:\n' +
       '• Short Vectors with a Single Outlier — vecA = [1, 34000, -0.0001], vecB = [1.1, 37800, -0.00015]. The first and third components agree closely; the second differs by ~11% but dominates magnitude.\n' +
       '• Longer Vectors with Multiple Outliers — vecC = [1…10], vecD matches on most entries but replaces index 4 with 50,000 and index 7 with -20,000.',
     rationale:
@@ -63,7 +73,7 @@ export const methodologySections = [
     id: 'similarity-compare',
     title: 'Similarity Comparison (Binary vs Continuous)',
     procedure:
-      'The same 46 functions are run on two datatype-specific pairs:\n' +
+      'The same 88 pairwise metrics are run on two datatype-specific pairs:\n' +
       '• Binary — vecA = [1, 1, 0, 1], vecB = [1, 0, 1, 1] (presence/absence style, three of four positions overlap).\n' +
       '• Continuous — vecC = [0.5, 0.8, 0.2, 0.9], vecD = [0.6, 0.7, 0.1, 1.0] (small real-valued differences).',
     rationale:
@@ -89,7 +99,7 @@ export const methodologySections = [
       '1. Functional & geometric diversity — 29 generator types (polynomial, trig, conic, 3-D curves) × sizes {10, 50, 100} × Gaussian noise levels {0.1, 0.5}.\n' +
       '2. Noise robustness — sin, circle, and sphere at size 200 with Gaussian, uniform, or impulsive noise (levels 0.1, 0.5; impulsive probability 0.1).\n' +
       '3. Anomaly resilience — same three types at size 200 with low Gaussian noise (0.05) plus injected peaks, discontinuities, or high-frequency oscillation (intensity 5, probability 0.02).\n' +
-      'For each case, thirteen representative metrics are scored and timed (including median/MAD robust variants). Filters on this dashboard subset the detailed results table and bar charts.',
+      'For each case, thirteen representative metrics are scored and timed (including median/MAD robust variants). This is an intentional curated subset of the 88 benchmarked pairwise metrics, chosen to keep the nonlinear charts readable. Filters on this dashboard subset the detailed results table and bar charts.',
     rationale:
       'Real embeddings and time-series features rarely lie on straight lines. Nonlinear ground truth lets kernel and correlation-based measures compete on curves, spirals, and surfaces under realistic noise—closer to scientific and signal-processing use cases than random uniform vectors.',
     interpretation:
@@ -103,7 +113,7 @@ export const generalMethodology = {
     {
       label: 'Function catalog',
       text:
-        'All offline comparisons evaluate the same 46 functions registered in vector-similarity-analysis.ts. The full export list (~89 functions) is in IMPLEMENTATION_STATUS.md.'
+        'All offline comparisons evaluate the same 88 pairwise metrics registered in vector-similarity-analysis.ts. The five non-pairwise utilities are listed in IMPLEMENTATION_STATUS.md; the full export list is 93 functions.'
     },
     {
       label: 'Formula reference',

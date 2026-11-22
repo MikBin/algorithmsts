@@ -3,138 +3,70 @@ import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
 
-import { computeVectorSimilarityMeanStdPenalized } from "../../src/vector-similarity/similarity/vectorSimilarityMeanStdPenalized";
-import { madPenalizedRelativeAgreementSimilarity } from "../../src/vector-similarity/similarity/madPenalizedRelativeAgreementSimilarity";
-import { normalizedDimensionRelativeManhattanSimilarity } from "../../src/vector-similarity/similarity/normalizedDimensionRelativeManhattanSimilarity";
-import {
-  maxRelativeAgreementMedianMadPowerSimilarity,
-  maxRelativeAgreementMedianMadPowerSimilarityNoMad,
-} from "../../src/vector-similarity/similarity/maxRelativeAgreementMedianMadPowerSimilarity";
-import {
-  vectorSimilarityCorrelation,
-  vectorSimilarityCorrelationNoStd,
-} from "../../src/vector-similarity/similarity/vectorSimilarityCorrelation";
-import {
-  pearsonCorrelationSimilarity,
-  normalizedCosineSimilarity,
-  euclideanSimilarity,
-  manhattanSimilarity,
-  gowerSimilarity,
-  soergelSimilarity,
-  kulczynskiSimilarity,
-  lorentzianSimilarity,
-  chebyshevSimilarity,
-} from "../../src/vector-similarity/similarity/classic";
-import {
-  weightedMinkowskiSimilarity,
-  canberraSimilarity,
-} from "../../src/vector-similarity/similarity/heuristics";
-import {
-  jaccardSimilarityBinary,
-  jaccardSimilarityWeighted,
-  jaccardSimilarityRealValued,
-} from "../../src/vector-similarity/similarity/jaccard";
-import { computeVectorSimilarityRobust } from "../../src/vector-similarity/similarity/vectorSimilarityRobust";
-import {
-  vectorSimilarityMeanStdPowerArithmeticMean,
-  vectorSimilarityMeanStdPowerArithmeticMeanNoStd,
-} from "../../src/vector-similarity/similarity/vectorSimilarityMeanStdPowerArithmeticMean";
-import { computeVectorSimilarityMetricLike } from "../../src/vector-similarity/similarity/vectorSimilarityMetricLike";
-import { computeVectorSimilarityTunable } from "../../src/vector-similarity/similarity/vectorSimilarityTunable";
-import { computeVectorSimilarityVarianceWeighted } from "../../src/vector-similarity/similarity/vectorSimilarityVarianceWeighted";
-import {
-  intersectionSimilarity,
-  waveHedgesSimilarity,
-  sorensenSimilarity,
-  motykaSimilarity,
-} from "../../src/vector-similarity/similarity/intersection";
-import {
-  kullbackLeiblerSimilarity,
-  jeffreysSimilarity,
-  kSimilarity,
-  topsoeSimilarity,
-} from "../../src/vector-similarity/similarity/entropy";
-import {
-  normalizedPearsonChiSquareSimilarity,
-  normalizedNeymanChiSquareSimilarity,
-  normalizedAdditiveSymmetricChiSquareSimilarity,
-  normalizedSquaredChiSquareSimilarity,
-} from "../../src/vector-similarity/similarity/normalized-chi-square";
-import {
-  fidelitySimilarity,
-  hellingerSimilarity,
-} from "../../src/vector-similarity/similarity/fidelity";
-import {
-  normalizedMatusitaSimilarity,
-  normalizedSquaredChordSimilarity,
-} from "../../src/vector-similarity/similarity/normalized-fidelity";
-import {
-  polynomialKernelSimilarity,
-  rbfKernelSimilarity,
-} from "../../src/vector-similarity/similarity/nonLinear";
-import {
-  itakuraSaitoDistance,
-  vectorSimilarityItakuraSaito,
-} from "../../src/vector-similarity/similarity/itakura-saito";
+import * as vectorSimilarity from "../../src/vector-similarity/index";
 import {
   VectorGenerationService,
   GenerationParams,
   GeneratorType,
   NoiseType,
 } from "./vectorGenerationService";
+import { classifyMetric, isPairwiseMetric } from "../../src/vector-similarity/metric-metadata";
 
-const similarityFunctions: Record<string, (a: number[], b: number[]) => number> = {
-  pearsonCorrelationSimilarity,
-  normalizedCosineSimilarity,
-  euclideanSimilarity,
-  manhattanSimilarity,
-  gowerSimilarity: (a: number[], b: number[]) => gowerSimilarity(a, b, Array(a.length).fill(1)),
-  soergelSimilarity,
-  kulczynskiSimilarity,
-  lorentzianSimilarity,
-  weightedMinkowskiSimilarity,
-  canberraSimilarity,
-  chebyshevSimilarity,
-  intersectionSimilarity,
-  waveHedgesSimilarity,
-  sorensenSimilarity,
-  motykaSimilarity,
-  kullbackLeiblerSimilarity,
-  jeffreysSimilarity,
-  kSimilarity,
-  topsoeSimilarity,
-  normalizedPearsonChiSquareSimilarity,
-  normalizedNeymanChiSquareSimilarity,
-  normalizedAdditiveSymmetricChiSquareSimilarity,
-  normalizedSquaredChiSquareSimilarity,
-  fidelitySimilarity,
-  hellingerSimilarity,
-  normalizedMatusitaSimilarity,
-  normalizedSquaredChordSimilarity,
-  jaccardSimilarityBinary,
-  jaccardSimilarityWeighted,
-  jaccardSimilarityRealValued,
-  computeVectorSimilarityMeanStdPenalized,
-  vectorSimilarityCorrelation,
-  vectorSimilarityCorrelationNoStd,
-  computeVectorSimilarityRobust,
-  vectorSimilarityMeanStdPowerArithmeticMean,
-  vectorSimilarityMeanStdPowerArithmeticMeanNoStd,
-  computeVectorSimilarityMetricLike,
-  computeVectorSimilarityTunable,
-  computeVectorSimilarityVarianceWeighted,
-  madPenalizedRelativeAgreementSimilarity,
-  maxRelativeAgreementMedianMadPowerSimilarity,
-  maxRelativeAgreementMedianMadPowerSimilarityNoMad,
-  normalizedDimensionRelativeManhattanSimilarity,
-  polynomialKernelSimilarity,
-  rbfKernelSimilarity,
-  itakuraSaitoDistance,
-  vectorSimilarityItakuraSaito,
+/**
+ * Dimension-matched SPD precision matrices for the Mahalanobis benchmark.
+ * A dominant diagonal (1.0–1.9) plus a small symmetric band keeps every
+ * matrix strictly diagonally dominant, hence positive definite. Matrices are
+ * built once per vector length and reused across all analysis sections.
+ */
+const precisionCache = new Map<number, number[][]>();
+const getPrecisionMatrix = (dimension: number): number[][] => {
+  const cached = precisionCache.get(dimension);
+  if (cached) {
+    return cached;
+  }
+  const matrix = Array.from({ length: dimension }, (_, i) =>
+    Array.from({ length: dimension }, (_, j) => {
+      if (i === j) {
+        return 1 + (i % 10) / 10;
+      }
+      const distance = Math.abs(i - j);
+      return distance <= 2 ? 0.01 / distance : 0;
+    }),
+  );
+  precisionCache.set(dimension, matrix);
+  return matrix;
 };
+
+const similarityFunctions: Record<string, (a: number[], b: number[]) => number> = {};
+for (const [name, value] of Object.entries(vectorSimilarity)) {
+  if (typeof value !== "function" || !isPairwiseMetric(name)) {
+    continue;
+  }
+  if (name === "mahalanobisDistance") {
+    similarityFunctions[name] = (a: number[], b: number[]) =>
+      (value as typeof vectorSimilarity.mahalanobisDistance)(a, b, getPrecisionMatrix(a.length));
+  } else if (name === "gowerDistance" || name === "gowerSimilarity") {
+    similarityFunctions[name] = (a: number[], b: number[]) =>
+      (value as (a: number[], b: number[], ranges: number[]) => number)(
+        a,
+        b,
+        new Array(a.length).fill(1),
+      );
+  } else {
+    similarityFunctions[name] = value as (a: number[], b: number[]) => number;
+  }
+}
+
+const metricMetadata = Object.fromEntries(
+  Object.keys(similarityFunctions).map((name) => [name, classifyMetric(name)]),
+);
 
 /** A similarity score or a human-readable marker ('N/A (Invalid Input)' / 'Error: ...'). */
 type SimilarityOutcome = number | string;
+
+/** Rounds finite scores to four decimals; non-finite results become a marker. */
+const roundScore = (value: number): SimilarityOutcome =>
+  Number.isFinite(value) ? parseFloat(value.toFixed(4)) : "N/A (Infinite)";
 
 /** Per-metric score and wall-clock timing produced by the non-linear analysis. */
 interface MetricOutcome {
@@ -160,7 +92,7 @@ const runOutliersResiliencyTest = () => {
   };
   for (const name in similarityFunctions) {
     try {
-      testCase1.similarities[name] = parseFloat(similarityFunctions[name](vecA, vecB).toFixed(4));
+      testCase1.similarities[name] = roundScore(similarityFunctions[name](vecA, vecB));
     } catch (e) {
       const msg = (e as Error).message;
       testCase1.similarities[name] = msg.includes("must be non-negative")
@@ -179,7 +111,7 @@ const runOutliersResiliencyTest = () => {
   };
   for (const name in similarityFunctions) {
     try {
-      testCase2.similarities[name] = parseFloat(similarityFunctions[name](vecC, vecD).toFixed(4));
+      testCase2.similarities[name] = roundScore(similarityFunctions[name](vecC, vecD));
     } catch (e) {
       const msg = (e as Error).message;
       testCase2.similarities[name] = msg.includes("must be non-negative")
@@ -192,10 +124,23 @@ const runOutliersResiliencyTest = () => {
 };
 
 const runBenchmark = () => {
-  const generateRandomVector = (n: number): number[] => {
+  // Mulberry32: small deterministic PRNG so benchmark inputs are reproducible
+  // across runs (timing still varies with the host/JIT).
+  const createSeededRandom = (seed: number): (() => number) => {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let value = state;
+      value = Math.imul(value ^ (value >>> 15), value | 1);
+      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+
+  const generateRandomVector = (n: number, random: () => number): number[] => {
     const vector: number[] = [];
     for (let i = 0; i < n; i++) {
-      vector.push(Math.random());
+      vector.push(random());
     }
     return vector;
   };
@@ -207,6 +152,9 @@ const runBenchmark = () => {
     vecB: number[],
     iterations: number,
   ): { name: string; avgTime: number; iterations: number } => {
+    // Warm up the JIT and any lazily built metric state outside the timed loop.
+    func(vecA, vecB);
+
     const timings: number[] = [];
     for (let i = 0; i < iterations; i++) {
       const startTime = process.hrtime();
@@ -224,9 +172,10 @@ const runBenchmark = () => {
   };
 
   const vectorSize = 1000;
-  const iterations = 10;
-  const vecA = generateRandomVector(vectorSize);
-  const vecB = generateRandomVector(vectorSize);
+  const iterations = 20;
+  const random = createSeededRandom(0x9e3779b9);
+  const vecA = generateRandomVector(vectorSize, random);
+  const vecB = generateRandomVector(vectorSize, random);
 
   const results = [];
   for (const name in similarityFunctions) {
@@ -260,9 +209,7 @@ const runSimilarityCompare = () => {
 
   for (const name in similarityFunctions) {
     try {
-      results.binary.similarities[name] = parseFloat(
-        similarityFunctions[name](vecA, vecB).toFixed(4),
-      );
+      results.binary.similarities[name] = roundScore(similarityFunctions[name](vecA, vecB));
     } catch (e) {
       const msg = (e as Error).message;
       results.binary.similarities[name] = msg.includes("must be non-negative")
@@ -273,9 +220,7 @@ const runSimilarityCompare = () => {
 
   for (const name in similarityFunctions) {
     try {
-      results.continuous.similarities[name] = parseFloat(
-        similarityFunctions[name](vecC, vecD).toFixed(4),
-      );
+      results.continuous.similarities[name] = roundScore(similarityFunctions[name](vecC, vecD));
     } catch (e) {
       const msg = (e as Error).message;
       results.continuous.similarities[name] = msg.includes("must be non-negative")
@@ -313,7 +258,7 @@ const runComparisonDemo = () => {
       if (vecName !== "A") {
         try {
           const result = similarityFunctions[name](vecA, vectors[vecName]);
-          results.comparisons[name][`A_vs_${vecName}`] = result;
+          results.comparisons[name][`A_vs_${vecName}`] = roundScore(result);
         } catch (e) {
           const msg = (e as Error).message;
           results.comparisons[name][`A_vs_${vecName}`] = msg.includes("must be non-negative")
@@ -347,9 +292,7 @@ const runNoiseResilienceLevelsTest = () => {
 
     for (const name in similarityFunctions) {
       try {
-        similarities[name] = parseFloat(
-          similarityFunctions[name](baseVector, noisyVector).toFixed(4),
-        );
+        similarities[name] = roundScore(similarityFunctions[name](baseVector, noisyVector));
       } catch (e) {
         const msg = (e as Error).message;
         similarities[name] = msg.includes("must be non-negative")
@@ -377,9 +320,7 @@ const runStressTests = () => {
   };
   for (const name in similarityFunctions) {
     try {
-      noiseTest.similarities[name] = parseFloat(
-        similarityFunctions[name](baseVec, noisyVec).toFixed(4),
-      );
+      noiseTest.similarities[name] = roundScore(similarityFunctions[name](baseVec, noisyVec));
     } catch (e) {
       const msg = (e as Error).message;
       noiseTest.similarities[name] = msg.includes("must be non-negative")
@@ -399,9 +340,7 @@ const runStressTests = () => {
   };
   for (const name in similarityFunctions) {
     try {
-      scaleTest.similarities[name] = parseFloat(
-        similarityFunctions[name](baseVec, scaleVec).toFixed(4),
-      );
+      scaleTest.similarities[name] = roundScore(similarityFunctions[name](baseVec, scaleVec));
     } catch (e) {
       const msg = (e as Error).message;
       scaleTest.similarities[name] = msg.includes("must be non-negative")
@@ -422,9 +361,7 @@ const runStressTests = () => {
   };
   for (const name in similarityFunctions) {
     try {
-      sparseTest.similarities[name] = parseFloat(
-        similarityFunctions[name](sparseVecA, sparseVecB).toFixed(4),
-      );
+      sparseTest.similarities[name] = roundScore(similarityFunctions[name](sparseVecA, sparseVecB));
     } catch (e) {
       const msg = (e as Error).message;
       sparseTest.similarities[name] = msg.includes("must be non-negative")
@@ -445,8 +382,8 @@ const runStressTests = () => {
   };
   for (const name in similarityFunctions) {
     try {
-      highRangeTest.similarities[name] = parseFloat(
-        similarityFunctions[name](highRangeVecA, highRangeVecB).toFixed(4),
+      highRangeTest.similarities[name] = roundScore(
+        similarityFunctions[name](highRangeVecA, highRangeVecB),
       );
     } catch (e) {
       const msg = (e as Error).message;
@@ -513,6 +450,7 @@ const runNonLinearAnalysis = () => {
     "madPenalizedRelativeAgreementSimilarity",
     "maxRelativeAgreementMedianMadPowerSimilarity",
     "maxRelativeAgreementMedianMadPowerSimilarityNoMad",
+    "vectorSimilarityItakuraSaito",
   ];
 
   const runAnalysisCase = (service: VectorGenerationService, params: GenerationParams) => {
@@ -532,7 +470,7 @@ const runNonLinearAnalysis = () => {
           const timeMs = (end[0] * 1e9 + end[1]) / 1e6;
 
           caseResult.metrics[metricName] = {
-            score: parseFloat(score.toFixed(4)),
+            score: roundScore(score),
             timeMs: parseFloat(timeMs.toFixed(4)),
           };
         } catch (e) {
@@ -669,6 +607,7 @@ const main = () => {
   const nonLinearResults = runNonLinearAnalysis();
 
   const allResults = {
+    metricMetadata,
     outliersResiliencyTest: runOutliersResiliencyTest(),
     benchmark: runBenchmark(),
     similarityCompare: runSimilarityCompare(),

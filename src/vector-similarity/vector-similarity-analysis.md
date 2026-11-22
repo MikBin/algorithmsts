@@ -21,6 +21,8 @@ The script performs the following analyses:
     - **Sparse Vectors**: Evaluates the functions' behavior with vectors that contain many zero values.
     - **High Dynamic Range**: Tests the functions with vectors whose values span several orders of magnitude.
 
+The suite automatically registers every public pairwise metric exported from `src/vector-similarity/index.ts` (currently 88), excluding only non-pairwise utilities and estimators listed in `IMPLEMENTATION_STATUS.md`. Each metric carries `{ kind, higherIsBetter }` metadata so distance/divergence results are not misread as similarities.
+
 ## How to Run the Script
 
 To run the analysis, use the following command:
@@ -41,7 +43,9 @@ This section contains the results of the outliers resiliency test. Each test cas
 
 ### `benchmark`
 
-This section presents the performance benchmarks for each similarity function. The results include the average execution time in milliseconds and the number of iterations performed. Use this data to identify the most performant functions for your use case.
+This section presents the performance benchmarks for each similarity function. Two deterministic seeded random vectors of length 1,000 are generated once; each metric gets one warm-up call, then 20 measured calls. Results include the average execution time in milliseconds and the number of iterations performed. Use this data to identify the most performant functions for your use case.
+
+`mahalanobisDistance` is benchmarked with a dimension-matched banded precision matrix built once per vector length (the O(K²) quadratic form dominates; the estimator itself is not included in the timing).
 
 ### `similarityCompare`
 
